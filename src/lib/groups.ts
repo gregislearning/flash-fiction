@@ -51,7 +51,7 @@ export async function getDefaultGroup(): Promise<Group | null> {
 /**
  * The current user's role in a group, or null if they're not a member.
  * Mirrors the DB's is_group_admin: a site-wide super-admin
- * (user_metadata.is_admin) is treated as 'admin' of every group. Returns null
+ * (app_metadata.is_admin) is treated as 'admin' of every group. Returns null
  * for logged-out users.
  */
 export async function getGroupRole(groupId: string): Promise<GroupRole | null> {
@@ -59,7 +59,7 @@ export async function getGroupRole(groupId: string): Promise<GroupRole | null> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
 
-  if (user.user_metadata?.is_admin === true) return 'admin'
+  if (user.app_metadata?.is_admin === true) return 'admin'
 
   // Own-row read is permitted by the group_members SELECT policy.
   const { data } = await supabase

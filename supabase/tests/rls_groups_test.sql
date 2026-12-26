@@ -11,7 +11,7 @@
 -- that ROLLBACKs, so it never touches real data.
 
 BEGIN;
-SELECT plan(19);
+SELECT plan(21);
 
 -- ── Baseline table privileges (reproduce the Supabase grant baseline) ──
 -- A fresh `supabase db reset` of these migrations leaves anon/authenticated
@@ -27,20 +27,23 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public
 -- ─────────────────────────────────────────────────────────────────────────
 -- groups:   A = ...000a   B = ...000b
 -- users:    memberA ...a1  adminA ...a2  memberB ...b1  memberB2 ...b2
---           nonMember ...c1  superAdmin ...d1
+--           nonMember ...c1  superAdmin ...d1  selfPromoted ...e1
 -- prompts:  A_open ...a01  A_voting ...a02  B_open ...b01  B_voting ...b02
 --           B_results ...b03
 -- subs:     A_open(adminA) ...51  B_open(memberB) ...52  B_voting(memberB) ...53
 --           B_results(memberB2) ...54
 
 -- ── Seed as the superuser (RLS bypassed for setup) ──
-INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
-  ('00000000-0000-0000-0000-0000000000a1', 'memberA@test.dev',  '{}'::jsonb),
-  ('00000000-0000-0000-0000-0000000000a2', 'adminA@test.dev',   '{}'::jsonb),
-  ('00000000-0000-0000-0000-0000000000b1', 'memberB@test.dev',  '{}'::jsonb),
-  ('00000000-0000-0000-0000-0000000000b2', 'memberB2@test.dev', '{}'::jsonb),
-  ('00000000-0000-0000-0000-0000000000c1', 'nonmember@test.dev','{}'::jsonb),
-  ('00000000-0000-0000-0000-0000000000d1', 'super@test.dev',    '{"is_admin":true}'::jsonb);
+-- super@ carries the flag in app_metadata (service-role only → real super-admin).
+-- selfpromoted@ set it in user_metadata (self-writable) → must NOT be super-admin.
+INSERT INTO auth.users (id, email, raw_user_meta_data, raw_app_meta_data) VALUES
+  ('00000000-0000-0000-0000-0000000000a1', 'memberA@test.dev',  '{}'::jsonb, '{}'::jsonb),
+  ('00000000-0000-0000-0000-0000000000a2', 'adminA@test.dev',   '{}'::jsonb, '{}'::jsonb),
+  ('00000000-0000-0000-0000-0000000000b1', 'memberB@test.dev',  '{}'::jsonb, '{}'::jsonb),
+  ('00000000-0000-0000-0000-0000000000b2', 'memberB2@test.dev', '{}'::jsonb, '{}'::jsonb),
+  ('00000000-0000-0000-0000-0000000000c1', 'nonmember@test.dev','{}'::jsonb, '{}'::jsonb),
+  ('00000000-0000-0000-0000-0000000000d1', 'super@test.dev',    '{}'::jsonb, '{"is_admin":true}'::jsonb),
+  ('00000000-0000-0000-0000-0000000000e1', 'selfpromoted@test.dev', '{"is_admin":true}'::jsonb, '{}'::jsonb);
 
 INSERT INTO groups (id, name, slug, listed) VALUES
   ('00000000-0000-0000-0000-00000000000a', 'Group A', 'group-a', true),
@@ -51,7 +54,7 @@ INSERT INTO group_members (group_id, user_id, role) VALUES
   ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a2', 'admin'),
   ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000b1', 'member'),
   ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000b2', 'member');
--- nonMember (c1) and superAdmin (d1) are intentionally in no group.
+-- nonMember (c1), superAdmin (d1) and selfPromoted (e1) are intentionally in no group.
 
 -- Prompts. Phases via timestamps relative to now().
 INSERT INTO prompts (id, group_id, title, description, word_limit, submission_start, submission_end, voting_end) VALUES
@@ -237,6 +240,21 @@ SELECT lives_ok(
     VALUES ('00000000-0000-0000-0000-00000000000b', 'super into B', 'd', 300,
             now(), now() + interval '1h', now() + interval '2h')$$,
   'super-admin CAN create a prompt in any group'
+);
+
+-- user_metadata.is_admin (self-writable via auth.updateUser) grants nothing.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000e1"}', true);
+SELECT throws_ok(
+  $$INSERT INTO prompts (group_id, title, description, word_limit, submission_start, submission_end, voting_end)
+    VALUES ('00000000-0000-0000-0000-00000000000b', 'self-promoted into B', 'd', 300,
+            now(), now() + interval '1h', now() + interval '2h')$$,
+  '42501', NULL,
+  'user_metadata.is_admin does NOT grant prompt creation'
+);
+SELECT ok(
+  NOT is_super_admin('00000000-0000-0000-0000-0000000000e1'),
+  'user_metadata.is_admin does NOT make a super-admin'
 );
 
 -- plain member (not admin) cannot create prompts.

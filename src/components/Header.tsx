@@ -132,7 +132,7 @@ export default function Header() {
     router.refresh()
   }
 
-  const isSuperAdmin = user?.user_metadata?.is_admin === true
+  const isSuperAdmin = user?.app_metadata?.is_admin === true
   const activeGroupRole = groups.find((g) => g.slug === activeSlug)?.role
   // Can manage the group currently in the URL (super-admin manages any).
   const canManageActiveGroup = !!activeSlug && (isSuperAdmin || activeGroupRole === 'admin')
