@@ -138,6 +138,12 @@ Each prompt moves through four sequential phases based on timestamps:
 
 Phase logic lives in `src/lib/utils.ts` (`getPromptPhase`) and drives the UI across every page.
 
+**Schedule on creation.** Admins don't pick dates. `src/lib/prompt-schedule.ts` (`getPromptSchedule`) sets them at submit time, in US Eastern (`America/New_York`, DST-aware):
+
+- `submission_start` — the moment the prompt is created (so new prompts skip **Upcoming**)
+- `submission_end` — Sunday 8:00pm ET of the current Mon–Sun week; created on Sunday at/after 8pm → next Sunday
+- `voting_end` — the following Tuesday 12:00pm ET
+
 ## Authentication
 
 - **Method**: Email/password via Supabase Auth.
