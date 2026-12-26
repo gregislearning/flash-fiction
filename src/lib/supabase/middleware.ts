@@ -49,7 +49,7 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url)
     }
 
-    const isSuperAdmin = user.user_metadata?.is_admin === true
+    const isSuperAdmin = user.app_metadata?.is_admin === true
     let authorized = isSuperAdmin
 
     if (!authorized && groupAdminMatch) {

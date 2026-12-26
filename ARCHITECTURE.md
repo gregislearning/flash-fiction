@@ -106,7 +106,7 @@ Five tables, all governed by Row-Level Security:
 
 ### RLS Policies
 
-- **Prompts** — publicly readable; only admins can create, update, or delete. Admin status is read from `auth.users.raw_user_meta_data->>'is_admin'`.
+- **Prompts** — publicly readable; only admins can create, update, or delete. Super-admin status is read from `auth.users.raw_app_meta_data->'is_admin'` (via `is_super_admin` / `is_group_admin`).
 - **Submissions** — visibility is phase-gated: content hidden during writing (authors see only their own), revealed once `submission_end` passes. Users can only insert/update/delete their own during the writing phase; a second UPDATE policy lets authors toggle `claimed` after `voting_end`.
 - **Votes** — users can cast **up to 2 votes per prompt** during the voting phase only; self-voting is blocked. The 2-vote cap is enforced in the INSERT policy via the `get_user_vote_count_for_prompt` SECURITY DEFINER helper (avoids RLS recursion).
 - **Submission comments** — publicly readable; authenticated users can comment only after `voting_end`. Users can edit/delete their own.
@@ -142,7 +142,7 @@ Phase logic lives in `src/lib/utils.ts` (`getPromptPhase`) and drives the UI acr
 
 - **Method**: Email/password via Supabase Auth.
 - **Session management**: `@supabase/ssr` stores the session in cookies. The Next.js middleware (`src/middleware.ts` → `src/lib/supabase/middleware.ts`) refreshes the session on every request.
-- **Admin role**: Determined by `user_metadata.is_admin === true`, set directly in the Supabase dashboard. The middleware blocks non-admin users from `/admin`.
+- **Admin role**: Determined by `app_metadata.is_admin === true`, set via SQL / service role (never `user_metadata`, which users can write themselves). The middleware blocks non-admin users from `/admin`.
 - **Protected routes**: `/submit` requires authentication; `/admin` requires authentication + admin role.
 
 ## Data Flow

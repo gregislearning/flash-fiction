@@ -12,7 +12,7 @@ to a group. Each group has at least one **group admin** who manages its prompts.
 | Joining | **Admin invites by email** only — closed/private groups, no self-serve. |
 | Existing data | Migrate everything into **one default group**; all content is group-scoped going forward. |
 | Visibility | **Public-read by default.** Anyone (logged-out included) can *view* a group's prompts/submissions/results — so members can show their work to non-users. Membership gates **participation** (write/vote/comment/manage), not viewing. **Private groups** (view restricted to members) are deferred. |
-| Group creation | **Super-admin only** (`user_metadata.is_admin`) creates groups and names the first admin. |
+| Group creation | **Super-admin only** (`app_metadata.is_admin`) creates groups and names the first admin. |
 | Invite email | **No email in v1** — invites generate a copy/paste accept link the admin shares manually. |
 | Membership exit | **Defer to DB action** — no remove/leave UI in v1; super-admin handles it directly in the DB. |
 | Notifications | **Active group only** — add `group_id` to notifications; bell shows the active group's count. |
@@ -40,7 +40,7 @@ leak is easy to bisect:
 
 ## Roles (three tiers)
 
-1. **Super-admin** — existing `auth.users.raw_user_meta_data->>'is_admin'`. Creates groups, assigns each group's first admin, can manage any group. Site-wide.
+1. **Super-admin** — `auth.users.raw_app_meta_data->'is_admin'` (moved from user metadata in migration 013). Creates groups, assigns each group's first admin, can manage any group. Site-wide.
 2. **Group admin** — `group_members.role = 'admin'`. Manages prompts and invites *within their group(s)*. New role.
 3. **Member** — `group_members.role = 'member'`. Writes, votes, comments within their group(s).
 

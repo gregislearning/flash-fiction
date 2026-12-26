@@ -51,10 +51,20 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key
 ### 4. Create an Admin User
 
 1. Sign up through the app at `/auth/signup`
-2. Go to Supabase Dashboard > **Authentication > Users**
-3. Click on your user, then **Edit User**
-4. Add to user metadata: `{"is_admin": true}`
-5. Save changes
+2. In the Supabase Dashboard **SQL Editor**, run:
+
+   ```sql
+   UPDATE auth.users
+   SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"is_admin": true}'::jsonb
+   WHERE lower(email) = lower('you@example.com');
+   ```
+
+3. Sign out and back in so the session picks up the flag
+
+The flag must live in **app_metadata**, not user metadata — users can edit their
+own user metadata from the browser, so it is never trusted for authorization.
+Repeat step 2 for each additional super-admin. Group-level admins are invited
+from `/g/<slug>/admin` instead.
 
 ### 5. Run Development Server
 
