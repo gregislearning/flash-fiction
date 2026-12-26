@@ -4,7 +4,23 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { Database } from '@/types/database'
-import { getPromptSchedule, formatEastern } from '@/lib/prompt-schedule'
+import {
+  getPromptSchedule,
+  toEasternInputValue,
+  fromEasternInputValue,
+  type PromptSchedule,
+} from '@/lib/prompt-schedule'
+
+type ScheduleField = keyof PromptSchedule
+
+/** Default schedule as ET picker strings. */
+function scheduleInputs(schedule: PromptSchedule = getPromptSchedule()) {
+  return {
+    submissionStart: toEasternInputValue(schedule.submissionStart),
+    submissionEnd: toEasternInputValue(schedule.submissionEnd),
+    votingEnd: toEasternInputValue(schedule.votingEnd),
+  }
+}
 
 type PromptInsert = Database['public']['Tables']['prompts']['Insert']
 
@@ -19,9 +35,26 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
   const [object, setObject] = useState('')
   const [location, setLocation] = useState('')
   const [wordLimit, setWordLimit] = useState(300)
-  // Preview only — the real schedule is recomputed at submit time so
-  // submission_start is the actual creation moment.
-  const [preview, setPreview] = useState(() => getPromptSchedule())
+  // Pickers prefill with the default weekly schedule (now → Sun 8pm ET →
+  // Tue noon ET) and are read/written in ET. Fields the admin hasn't edited
+  // are recomputed at submit time, so an untouched "Writing Starts" is the
+  // actual creation moment even if the form sat open for a while.
+  const [times, setTimes] = useState(() => scheduleInputs())
+  const [edited, setEdited] = useState<Record<ScheduleField, boolean>>({
+    submissionStart: false,
+    submissionEnd: false,
+    votingEnd: false,
+  })
+
+  const setTime = (field: ScheduleField, value: string) => {
+    setTimes((t) => ({ ...t, [field]: value }))
+    setEdited((e) => ({ ...e, [field]: true }))
+  }
+
+  const resetSchedule = () => {
+    setTimes(scheduleInputs())
+    setEdited({ submissionStart: false, submissionEnd: false, votingEnd: false })
+  }
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -33,10 +66,30 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
     setError(null)
     setSuccess(false)
 
-    setLoading(true)
+    const fresh = getPromptSchedule()
+    const resolve = (field: ScheduleField) =>
+      edited[field] ? fromEasternInputValue(times[field]) : fresh[field]
 
-    const schedule = getPromptSchedule()
-    setPreview(schedule)
+    const startDate = resolve('submissionStart')
+    const endDate = resolve('submissionEnd')
+    const voteEndDate = resolve('votingEnd')
+
+    if (!startDate || !endDate || !voteEndDate) {
+      setError('Please fill in all three schedule times')
+      return
+    }
+
+    if (startDate >= endDate) {
+      setError('Writing must end after it starts')
+      return
+    }
+
+    if (endDate >= voteEndDate) {
+      setError('Voting must end after writing ends')
+      return
+    }
+
+    setLoading(true)
 
     const promptData: PromptInsert = {
       group_id: groupId,
@@ -45,9 +98,9 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
       object: object || null,
       location: location || null,
       word_limit: wordLimit,
-      submission_start: schedule.submissionStart.toISOString(),
-      submission_end: schedule.submissionEnd.toISOString(),
-      voting_end: schedule.votingEnd.toISOString(),
+      submission_start: startDate.toISOString(),
+      submission_end: endDate.toISOString(),
+      voting_end: voteEndDate.toISOString(),
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -63,6 +116,7 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
       setObject('')
       setLocation('')
       setWordLimit(300)
+      resetSchedule()
       setLoading(false)
       router.refresh()
     }
@@ -172,21 +226,65 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
         />
       </div>
 
-      <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50 p-3 text-sm">
-        <p className="font-medium text-zinc-700 dark:text-zinc-300 mb-2">Schedule</p>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-zinc-600 dark:text-zinc-400">
-          <dt>Writing opens</dt>
-          <dd className="text-zinc-900 dark:text-white">As soon as you create it</dd>
-          <dt>Writing closes</dt>
-          <dd className="text-zinc-900 dark:text-white" suppressHydrationWarning>
-            {formatEastern(preview.submissionEnd)}
-          </dd>
-          <dt>Voting closes</dt>
-          <dd className="text-zinc-900 dark:text-white" suppressHydrationWarning>
-            {formatEastern(preview.votingEnd)}
-          </dd>
-        </dl>
-      </div>
+      <fieldset className="space-y-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Schedule</span>
+          {(edited.submissionStart || edited.submissionEnd || edited.votingEnd) && (
+            <button
+              type="button"
+              onClick={resetSchedule}
+              className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              Reset to default
+            </button>
+          )}
+        </div>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 -mt-2">
+          Defaults to now → Sunday 8pm → Tuesday noon, Eastern time. Adjust if needed.
+        </p>
+        <div>
+          <label htmlFor="submissionStart" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            Writing Starts <span className="font-normal text-zinc-500">(ET)</span>
+          </label>
+          <input
+            id="submissionStart"
+            type="datetime-local"
+            value={times.submissionStart}
+            onChange={(e) => setTime('submissionStart', e.target.value)}
+            required
+            suppressHydrationWarning
+            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="submissionEnd" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            Writing Ends / Voting Starts <span className="font-normal text-zinc-500">(ET)</span>
+          </label>
+          <input
+            id="submissionEnd"
+            type="datetime-local"
+            value={times.submissionEnd}
+            onChange={(e) => setTime('submissionEnd', e.target.value)}
+            required
+            suppressHydrationWarning
+            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="votingEnd" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            Voting Ends <span className="font-normal text-zinc-500">(ET)</span>
+          </label>
+          <input
+            id="votingEnd"
+            type="datetime-local"
+            value={times.votingEnd}
+            onChange={(e) => setTime('votingEnd', e.target.value)}
+            required
+            suppressHydrationWarning
+            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
+          />
+        </div>
+      </fieldset>
 
       <button
         type="submit"

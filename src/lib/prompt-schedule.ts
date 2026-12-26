@@ -66,8 +66,8 @@ function toEastern(date: Date): WallClock {
 }
 
 /** The instant at which New York's clock reads the given wall-clock time. */
-function fromEastern(year: number, month: number, day: number, hour: number): Date {
-  const asUtc = Date.UTC(year, month - 1, day, hour)
+function fromEastern(year: number, month: number, day: number, hour: number, minute = 0): Date {
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute)
   // Offset = (NY wall clock read as if UTC) − instant. Resolve twice so a DST
   // change between the guess and the answer is accounted for.
   let instant = asUtc
@@ -115,4 +115,24 @@ export function formatEastern(date: Date): string {
       minute: '2-digit',
     }) + ' ET'
   )
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/**
+ * Instant → `<input type="datetime-local">` value ("YYYY-MM-DDTHH:mm") showing
+ * New York wall-clock time, so pickers read in ET regardless of the admin's
+ * own time zone.
+ */
+export function toEasternInputValue(date: Date): string {
+  const et = toEastern(date)
+  return `${et.year}-${pad(et.month)}-${pad(et.day)}T${pad(et.hour)}:${pad(et.minute)}`
+}
+
+/** Inverse of toEasternInputValue: a datetime-local value read as ET. */
+export function fromEasternInputValue(value: string): Date | null {
+  const m = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
+  if (!m) return null
+  const [, y, mo, d, h, mi] = m.map(Number)
+  return fromEastern(y, mo, d, h, mi)
 }

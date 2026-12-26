@@ -138,7 +138,7 @@ Each prompt moves through four sequential phases based on timestamps:
 
 Phase logic lives in `src/lib/utils.ts` (`getPromptPhase`) and drives the UI across every page.
 
-**Schedule on creation.** Admins don't pick dates. `src/lib/prompt-schedule.ts` (`getPromptSchedule`) sets them at submit time, in US Eastern (`America/New_York`, DST-aware):
+**Schedule on creation.** The create-prompt pickers prefill with a default weekly schedule from `src/lib/prompt-schedule.ts` (`getPromptSchedule`), in US Eastern (`America/New_York`, DST-aware). Pickers display and accept ET regardless of the admin's own time zone; fields the admin doesn't edit are recomputed at submit time:
 
 - `submission_start` — the moment the prompt is created (so new prompts skip **Upcoming**)
 - `submission_end` — Sunday 8:00pm ET of the current Mon–Sun week; created on Sunday at/after 8pm → next Sunday
