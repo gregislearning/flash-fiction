@@ -4,6 +4,23 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { Database } from '@/types/database'
+import {
+  getPromptSchedule,
+  toEasternInputValue,
+  fromEasternInputValue,
+  type PromptSchedule,
+} from '@/lib/prompt-schedule'
+
+type ScheduleField = keyof PromptSchedule
+
+/** Default schedule as ET picker strings. */
+function scheduleInputs(schedule: PromptSchedule = getPromptSchedule()) {
+  return {
+    submissionStart: toEasternInputValue(schedule.submissionStart),
+    submissionEnd: toEasternInputValue(schedule.submissionEnd),
+    votingEnd: toEasternInputValue(schedule.votingEnd),
+  }
+}
 
 type PromptInsert = Database['public']['Tables']['prompts']['Insert']
 
@@ -18,9 +35,26 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
   const [object, setObject] = useState('')
   const [location, setLocation] = useState('')
   const [wordLimit, setWordLimit] = useState(300)
-  const [submissionStart, setSubmissionStart] = useState('')
-  const [submissionEnd, setSubmissionEnd] = useState('')
-  const [votingEnd, setVotingEnd] = useState('')
+  // Pickers prefill with the default weekly schedule (now → Sun 8pm ET →
+  // Tue noon ET) and are read/written in ET. Fields the admin hasn't edited
+  // are recomputed at submit time, so an untouched "Writing Starts" is the
+  // actual creation moment even if the form sat open for a while.
+  const [times, setTimes] = useState(() => scheduleInputs())
+  const [edited, setEdited] = useState<Record<ScheduleField, boolean>>({
+    submissionStart: false,
+    submissionEnd: false,
+    votingEnd: false,
+  })
+
+  const setTime = (field: ScheduleField, value: string) => {
+    setTimes((t) => ({ ...t, [field]: value }))
+    setEdited((e) => ({ ...e, [field]: true }))
+  }
+
+  const resetSchedule = () => {
+    setTimes(scheduleInputs())
+    setEdited({ submissionStart: false, submissionEnd: false, votingEnd: false })
+  }
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -32,18 +66,26 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
     setError(null)
     setSuccess(false)
 
-    // Validate dates
-    const startDate = new Date(submissionStart)
-    const endDate = new Date(submissionEnd)
-    const voteEndDate = new Date(votingEnd)
+    const fresh = getPromptSchedule()
+    const resolve = (field: ScheduleField) =>
+      edited[field] ? fromEasternInputValue(times[field]) : fresh[field]
+
+    const startDate = resolve('submissionStart')
+    const endDate = resolve('submissionEnd')
+    const voteEndDate = resolve('votingEnd')
+
+    if (!startDate || !endDate || !voteEndDate) {
+      setError('Please fill in all three schedule times')
+      return
+    }
 
     if (startDate >= endDate) {
-      setError('Submission end must be after submission start')
+      setError('Writing must end after it starts')
       return
     }
 
     if (endDate >= voteEndDate) {
-      setError('Voting end must be after submission end')
+      setError('Voting must end after writing ends')
       return
     }
 
@@ -74,19 +116,10 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
       setObject('')
       setLocation('')
       setWordLimit(300)
-      setSubmissionStart('')
-      setSubmissionEnd('')
-      setVotingEnd('')
+      resetSchedule()
       setLoading(false)
       router.refresh()
     }
-  }
-
-  // Helper to get default datetime values
-  const getDefaultDateTime = (hoursFromNow: number) => {
-    const date = new Date()
-    date.setHours(date.getHours() + hoursFromNow)
-    return date.toISOString().slice(0, 16)
   }
 
   return (
@@ -193,56 +226,65 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
         />
       </div>
 
-      <div>
-        <label
-          htmlFor="submissionStart"
-          className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-        >
-          Writing Starts
-        </label>
-        <input
-          id="submissionStart"
-          type="datetime-local"
-          value={submissionStart}
-          onChange={(e) => setSubmissionStart(e.target.value)}
-          required
-          className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
-        />
-      </div>
-
-      <div>
-        <label
-          htmlFor="submissionEnd"
-          className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-        >
-          Writing Ends / Voting Starts
-        </label>
-        <input
-          id="submissionEnd"
-          type="datetime-local"
-          value={submissionEnd}
-          onChange={(e) => setSubmissionEnd(e.target.value)}
-          required
-          className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
-        />
-      </div>
-
-      <div>
-        <label
-          htmlFor="votingEnd"
-          className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-        >
-          Voting Ends
-        </label>
-        <input
-          id="votingEnd"
-          type="datetime-local"
-          value={votingEnd}
-          onChange={(e) => setVotingEnd(e.target.value)}
-          required
-          className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
-        />
-      </div>
+      <fieldset className="space-y-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Schedule</span>
+          {(edited.submissionStart || edited.submissionEnd || edited.votingEnd) && (
+            <button
+              type="button"
+              onClick={resetSchedule}
+              className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              Reset to default
+            </button>
+          )}
+        </div>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 -mt-2">
+          Defaults to now → Sunday 8pm → Tuesday noon, Eastern time. Adjust if needed.
+        </p>
+        <div>
+          <label htmlFor="submissionStart" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            Writing Starts <span className="font-normal text-zinc-500">(ET)</span>
+          </label>
+          <input
+            id="submissionStart"
+            type="datetime-local"
+            value={times.submissionStart}
+            onChange={(e) => setTime('submissionStart', e.target.value)}
+            required
+            suppressHydrationWarning
+            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="submissionEnd" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            Writing Ends / Voting Starts <span className="font-normal text-zinc-500">(ET)</span>
+          </label>
+          <input
+            id="submissionEnd"
+            type="datetime-local"
+            value={times.submissionEnd}
+            onChange={(e) => setTime('submissionEnd', e.target.value)}
+            required
+            suppressHydrationWarning
+            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="votingEnd" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            Voting Ends <span className="font-normal text-zinc-500">(ET)</span>
+          </label>
+          <input
+            id="votingEnd"
+            type="datetime-local"
+            value={times.votingEnd}
+            onChange={(e) => setTime('votingEnd', e.target.value)}
+            required
+            suppressHydrationWarning
+            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
+          />
+        </div>
+      </fieldset>
 
       <button
         type="submit"
