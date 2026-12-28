@@ -136,3 +136,21 @@ export function fromEasternInputValue(value: string): Date | null {
   const [, y, mo, d, h, mi] = m.map(Number)
   return fromEastern(y, mo, d, h, mi)
 }
+
+/**
+ * Move a datetime-local value by the wall-clock distance between `from` and
+ * `to`. Works on clock time rather than elapsed time, so noon stays noon across
+ * a DST change. Returns null if any value is incomplete.
+ */
+export function shiftInputValue(value: string, from: string, to: string): string | null {
+  const [v, f, t] = [value, from, to].map((s) => Date.parse(`${s}Z`))
+  const shifted = new Date(v + t - f)
+  return Number.isNaN(shifted.getTime()) ? null : shifted.toISOString().slice(0, 16)
+}
+
+/** Why a schedule is invalid, or null if its times are in order. */
+export function getScheduleError(schedule: PromptSchedule): string | null {
+  if (schedule.submissionStart >= schedule.submissionEnd) return 'Writing must end after it starts'
+  if (schedule.submissionEnd >= schedule.votingEnd) return 'Voting must end after writing ends'
+  return null
+}

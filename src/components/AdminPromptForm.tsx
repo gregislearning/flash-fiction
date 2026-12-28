@@ -8,10 +8,10 @@ import {
   getPromptSchedule,
   toEasternInputValue,
   fromEasternInputValue,
+  getScheduleError,
   type PromptSchedule,
 } from '@/lib/prompt-schedule'
-
-type ScheduleField = keyof PromptSchedule
+import PromptScheduleFields, { type ScheduleField } from './PromptScheduleFields'
 
 /** Default schedule as ET picker strings. */
 function scheduleInputs(schedule: PromptSchedule = getPromptSchedule()) {
@@ -79,13 +79,13 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
       return
     }
 
-    if (startDate >= endDate) {
-      setError('Writing must end after it starts')
-      return
-    }
-
-    if (endDate >= voteEndDate) {
-      setError('Voting must end after writing ends')
+    const scheduleError = getScheduleError({
+      submissionStart: startDate,
+      submissionEnd: endDate,
+      votingEnd: voteEndDate,
+    })
+    if (scheduleError) {
+      setError(scheduleError)
       return
     }
 
@@ -242,48 +242,7 @@ export default function AdminPromptForm({ groupId }: AdminPromptFormProps) {
         <p className="text-xs text-zinc-500 dark:text-zinc-400 -mt-2">
           Defaults to now → Sunday 8pm → Tuesday noon, Eastern time. Adjust if needed.
         </p>
-        <div>
-          <label htmlFor="submissionStart" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-            Writing Starts <span className="font-normal text-zinc-500">(ET)</span>
-          </label>
-          <input
-            id="submissionStart"
-            type="datetime-local"
-            value={times.submissionStart}
-            onChange={(e) => setTime('submissionStart', e.target.value)}
-            required
-            suppressHydrationWarning
-            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
-          />
-        </div>
-        <div>
-          <label htmlFor="submissionEnd" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-            Writing Ends / Voting Starts <span className="font-normal text-zinc-500">(ET)</span>
-          </label>
-          <input
-            id="submissionEnd"
-            type="datetime-local"
-            value={times.submissionEnd}
-            onChange={(e) => setTime('submissionEnd', e.target.value)}
-            required
-            suppressHydrationWarning
-            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
-          />
-        </div>
-        <div>
-          <label htmlFor="votingEnd" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-            Voting Ends <span className="font-normal text-zinc-500">(ET)</span>
-          </label>
-          <input
-            id="votingEnd"
-            type="datetime-local"
-            value={times.votingEnd}
-            onChange={(e) => setTime('votingEnd', e.target.value)}
-            required
-            suppressHydrationWarning
-            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
-          />
-        </div>
+        <PromptScheduleFields times={times} onChange={setTime} />
       </fieldset>
 
       <button

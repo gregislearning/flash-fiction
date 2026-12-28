@@ -38,7 +38,7 @@ export default function VoteButton({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client = supabase as any
 
-    await client.from('votes').insert({
+    const { error } = await client.from('votes').insert({
       prompt_id: promptId,
       submission_id: submissionId,
       user_id: user.id,
@@ -46,7 +46,9 @@ export default function VoteButton({
 
     const remaining = 2 - (votesUsed + 1)
     showToast(
-      remaining > 0
+      error
+        ? 'Your vote was not counted. Voting may have closed.'
+        : remaining > 0
         ? `Vote cast! You have ${remaining} vote${remaining !== 1 ? 's' : ''} remaining.`
         : "Vote cast! You've used both votes."
     )
@@ -68,15 +70,20 @@ export default function VoteButton({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client = supabase as any
 
-    await client
+    const { data, error } = await client
       .from('votes')
       .delete()
       .eq('prompt_id', promptId)
       .eq('user_id', user.id)
       .eq('submission_id', submissionId)
+      .select('id')
 
     const remaining = 2 - (votesUsed - 1)
-    showToast(`Vote removed. You have ${remaining} vote${remaining !== 1 ? 's' : ''} remaining.`)
+    showToast(
+      error || data.length === 0
+        ? 'Your vote was not removed. Voting may have closed.'
+        : `Vote removed. You have ${remaining} vote${remaining !== 1 ? 's' : ''} remaining.`
+    )
 
     router.refresh()
     setLoading(false)
