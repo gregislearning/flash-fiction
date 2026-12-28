@@ -1,10 +1,12 @@
 'use client'
 
 import { Prompt } from '@/types/database'
-import { getPromptPhase, getPhaseLabel, getPhaseColor, formatDate } from '@/lib/utils'
+import { getPromptPhase, getPhaseLabel, getPhaseColor } from '@/lib/utils'
+import { formatEastern } from '@/lib/prompt-schedule'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import EditPromptSchedule from './EditPromptSchedule'
 
 interface AdminPromptListProps {
   prompts: Prompt[]
@@ -12,6 +14,7 @@ interface AdminPromptListProps {
 
 export default function AdminPromptList({ prompts }: AdminPromptListProps) {
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const router = useRouter()
   const supabase = createClient()
 
@@ -66,16 +69,34 @@ export default function AdminPromptList({ prompts }: AdminPromptListProps) {
             </p>
             <div className="text-xs text-zinc-500 dark:text-zinc-500 space-y-1">
               <p>Word limit: {prompt.word_limit}</p>
-              <p>Writing: {formatDate(prompt.submission_start)} - {formatDate(prompt.submission_end)}</p>
-              <p>Voting ends: {formatDate(prompt.voting_end)}</p>
+              <p>Writing: {formatEastern(new Date(prompt.submission_start))} - {formatEastern(new Date(prompt.submission_end))}</p>
+              <p>Voting ends: {formatEastern(new Date(prompt.voting_end))}</p>
             </div>
-            <button
-              onClick={() => handleDelete(prompt.id)}
-              disabled={deleting === prompt.id}
-              className="mt-3 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50"
-            >
-              {deleting === prompt.id ? 'Deleting...' : 'Delete'}
-            </button>
+            {editing === prompt.id ? (
+              <EditPromptSchedule
+                prompt={prompt}
+                prompts={prompts}
+                onClose={() => setEditing(null)}
+              />
+            ) : (
+              <div className="mt-3 flex gap-4">
+                {phase !== 'results' && (
+                  <button
+                    onClick={() => setEditing(prompt.id)}
+                    className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                  >
+                    Edit schedule
+                  </button>
+                )}
+                <button
+                  onClick={() => handleDelete(prompt.id)}
+                  disabled={deleting === prompt.id}
+                  className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50"
+                >
+                  {deleting === prompt.id ? 'Deleting...' : 'Delete'}
+                </button>
+              </div>
+            )}
           </div>
         )
       })}

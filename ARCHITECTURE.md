@@ -51,7 +51,9 @@ src/
 │   ├── VoteButton.tsx            # Cast/retract vote
 │   ├── ClaimButton.tsx           # Claim authorship post-results
 │   ├── AdminPromptForm.tsx       # Create new prompt
-│   └── AdminPromptList.tsx       # List + delete prompts
+│   ├── AdminPromptList.tsx       # List + delete prompts
+│   ├── EditPromptSchedule.tsx    # Edit a prompt's schedule from the list
+│   └── PromptScheduleFields.tsx  # ET schedule pickers shared by create + edit
 ├── lib/
 │   ├── supabase/
 │   │   ├── client.ts             # Browser Supabase client
@@ -143,6 +145,13 @@ Phase logic lives in `src/lib/utils.ts` (`getPromptPhase`) and drives the UI acr
 - `submission_start` — the moment the prompt is created (so new prompts skip **Upcoming**)
 - `submission_end` — Sunday 8:00pm ET of the current Mon–Sun week; created on Sunday at/after 8pm → next Sunday
 - `voting_end` — the following Tuesday 12:00pm ET
+
+**Editing the schedule.** Group admins edit times from the prompt list (`EditPromptSchedule.tsx`), which enforces the rules below; RLS only checks that they are a group admin. Voting always starts at `submission_end`. In the form, moving `submission_end` moves `voting_end` by the same amount unless the admin sets it. What can change depends on the current phase:
+
+- **Upcoming** — all three times
+- **Writing** — `submission_end` and `voting_end`
+- **Voting** — `voting_end`; moving `submission_end` into the future reopens writing and keeps votes already cast
+- **Results** — nothing
 
 ## Authentication
 

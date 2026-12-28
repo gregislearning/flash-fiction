@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import { countWords } from '@/lib/utils'
 import { Prompt, Submission } from '@/types/database'
 
+const WRITING_CLOSED = 'Writing is closed for this prompt, so your changes were not saved.'
+
 interface SubmissionFormProps {
   prompt: Prompt
   existingSubmission: Submission | null
@@ -56,16 +58,19 @@ export default function SubmissionForm({ prompt, existingSubmission, homeHref }:
     if (existingSubmission) {
       // Update existing submission
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase as any)
+      const { data, error } = await (supabase as any)
         .from('submissions')
         .update({
           content,
           word_count: wordCount,
         })
         .eq('id', existingSubmission.id)
+        .select('id')
 
-      if (error) {
-        setError(error.message)
+      // RLS blocks edits outside the writing phase by matching no rows, which
+      // is not reported as an error.
+      if (error || data.length === 0) {
+        setError(error?.message ?? WRITING_CLOSED)
         setLoading(false)
       } else {
         setSaved(true)
@@ -84,7 +89,11 @@ export default function SubmissionForm({ prompt, existingSubmission, homeHref }:
         })
 
       if (error) {
-        setError(error.message)
+        setError(
+          error.code === '42501'
+            ? 'Your story was not submitted. Writing may have closed, or you may not be a member of this group.'
+            : error.message
+        )
         setLoading(false)
       } else {
         router.push(homeHref)
@@ -102,13 +111,14 @@ export default function SubmissionForm({ prompt, existingSubmission, homeHref }:
 
     setLoading(true)
     
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('submissions')
       .delete()
       .eq('id', existingSubmission.id)
+      .select('id')
 
-    if (error) {
-      setError(error.message)
+    if (error || data.length === 0) {
+      setError(error?.message ?? WRITING_CLOSED)
       setLoading(false)
     } else {
       router.push(homeHref)
